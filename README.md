@@ -113,4 +113,4 @@ make verify-elf     # Verifies 0 libc, NX stack, 0 RWX, and self-audits ./razor
 
 Created by **Jacob William Dishongh** (`@jdishongh3`) — Principal AI Security Architect, Systems Security Engineer, and author of *The Trajectory Gap: Hostile Context, Agent Boundaries, and the New Doctrine of Enterprise AI Security* (ISBN `979-8-1541-3749-9`).
 
-Part of the **13-Layer Vertical Security Architecture** at [github.com/jdishongh3](https://github.com/jdishongh3), complementing [`sigil-asm`](https://github.com/jdishongh3/sigil-asm) (Layer 0 cryptographic microkernel) and [`anvil-asm`](https://github.com/jdishongh3/anvil-asm) (Layer 1 W^X native JIT compiler) as **Layer 2: Bare-Metal Binary Inspection, SIMD Telemetry & Kernel `ptrace` Enforcement**.
+Part of the **15-Layer Vertical Security Architecture** at [github.com/jdishongh3](https://github.com/jdishongh3), complementing [`sigil-asm`](https://github.com/jdishongh3/sigil-asm) (Layer 0 cryptographic microkernel) and [`anvil-asm`](https://github.com/jdishongh3/anvil-asm) (Layer 1 W^X native JIT compiler) as **Layer 2: Bare-Metal Binary Inspection, SIMD Telemetry & Kernel `ptrace` Enforcement**.
