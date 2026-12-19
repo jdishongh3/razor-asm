@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  assemble-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble & statically link pure x86-64 binary (zero libc)
+        run: |
+          make clean
+          make razor
+          file ./razor
+      - name: Verify ELF security posture & self-audit
+        run: make verify-elf
+      - name: Inspect CPU ISA dispatch & audit real distro ELF64 (/bin/sh)
+        run: |
+          ./razor cpuid
+          ./razor audit /bin/sh
+      - name: Run 10-scenario SIMD, ELF64, ptrace firewall & DR0 hardware-breakpoint chaos suite
+        run: ./razor chaos
+      - name: Run Scalar vs SSE2 vs AVX2 rdtsc hardware SIMD throughput benchmark
+        run: ./razor bench

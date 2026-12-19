@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Interactive ELF64, 256-Bit AVX2 &amp; ptrace Workbench — RAZOR-ASM</title>
+  <meta name="description" content="Interactive browser workbench modeling razor-asm's deterministic ELF64 posture scorer, 256-bit AVX2 32-byte vpcmpeqb/vpmovmskb lane matcher, and Linux ptrace(2) syscall firewall + DR0/DR7 engine.">
+  <style>
+    :root {
+      --bg: #070b12;
+      --surface: #0e1624;
+      --surface-2: #131f33;
+      --border: #20314d;
+      --text: #e6eef8;
+      --muted: #8fa5c4;
+      --cyan: #22d3ee;
+      --amber: #f59e0b;
+      --green: #22c55e;
+      --rose: #f43f5e;
+      --violet: #a78bfa;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: var(--sans); line-height: 1.55; }
+    a { color: var(--cyan); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code { font-family: var(--mono); background: rgba(34,211,238,0.09); border: 1px solid rgba(34,211,238,0.2); padding: 2px 6px; border-radius: 5px; font-size: 0.86em; overflow-wrap: anywhere; }
+
+    .nav { position: sticky; top: 0; z-index: 20; background: rgba(7,11,18,0.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
+    .nav-inner { max-width: 1180px; margin: 0 auto; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-weight: 800; letter-spacing: 0.06em; color: var(--text); }
+    .brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 12px var(--cyan); }
+    .nav-links { display: flex; gap: 18px; flex-wrap: wrap; font-size: 0.92rem; }
+    .nav-links a { color: var(--muted); font-weight: 600; }
+    .nav-links a.active, .nav-links a:hover { color: var(--cyan); text-decoration: none; }
+
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 30px 24px 72px; }
+    h1 { margin: 0 0 8px; font-size: clamp(1.7rem, 3vw, 2.3rem); }
+    .lead { margin: 0 0 22px; color: var(--muted); max-width: 880px; }
+
+    .tabs { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
+    .tab-btn {
+      font-family: var(--mono); font-size: 0.86rem; font-weight: 700; padding: 10px 16px;
+      border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); cursor: pointer;
+    }
+    .tab-btn.active { background: rgba(34,211,238,0.14); border-color: var(--cyan); color: var(--cyan); }
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 22px; margin-bottom: 18px; }
+    .card h2 { margin: 0 0 8px; font-size: 1.2rem; }
+    .card p { margin: 0 0 14px; color: var(--muted); font-size: 0.92rem; }
+
+    .preset-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    .pbtn {
+      font-family: var(--mono); font-size: 0.8rem; font-weight: 700; padding: 8px 12px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--text); cursor: pointer;
+    }
+    .pbtn:hover { border-color: var(--cyan); color: var(--cyan); }
+    .pbtn.danger { border-color: rgba(244,63,94,0.45); color: #fda4af; }
+    .pbtn.good { border-color: rgba(34,197,94,0.45); color: #86efac; }
+
+    .split { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+    .toggle-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+    .titem {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+      font-family: var(--mono); font-size: 0.82rem; cursor: pointer;
+    }
+    .titem input, .titem select { accent-color: var(--cyan); background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; font-family: var(--mono); font-size: 0.8rem; }
+
+    .score-box {
+      background: #060b14; border: 1px solid var(--border); border-radius: 12px; padding: 20px; text-align: center;
+    }
+    .score-num { font-family: var(--mono); font-size: 3rem; font-weight: 900; line-height: 1.1; }
+    .score-grade { font-family: var(--mono); font-size: 0.95rem; font-weight: 800; margin-top: 6px; letter-spacing: 0.05em; }
+    .breakdown { text-align: left; margin-top: 14px; font-family: var(--mono); font-size: 0.8rem; color: var(--muted); }
+    .breakdown div { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid rgba(32,49,77,0.55); }
+
+    .hex-input {
+      width: 100%; background: #04070d; color: #dbeafe; border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px; font-family: var(--mono); font-size: 0.86rem; margin-bottom: 14px;
+    }
+    .lanes {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 6px; margin-bottom: 16px;
+    }
+    .lane {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 6px 4px;
+      text-align: center; font-family: var(--mono);
+    }
+    .lane .idx { font-size: 0.66rem; color: var(--muted); }
+    .lane .val { font-size: 0.92rem; font-weight: 800; margin-top: 2px; }
+    .lane.ret { border-color: var(--cyan); background: rgba(34,211,238,0.16); color: var(--cyan); }
+    .lane.lead0f { border-color: var(--amber); background: rgba(245,158,11,0.16); color: var(--amber); }
+    .lane.leadcd { border-color: var(--rose); background: rgba(244,63,94,0.16); color: var(--rose); }
+    .lane.leadff { border-color: var(--violet); background: rgba(167,139,250,0.16); color: var(--violet); }
+
+    .mask-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .mask-card { background: #060b14; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; font-family: var(--mono); }
+    .mask-lbl { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; }
+    .mask-val { font-size: 1rem; font-weight: 800; color: var(--cyan); margin-top: 4px; overflow-wrap: anywhere; }
+
+    .trace-log {
+      background: #04070d; border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+      font-family: var(--mono); font-size: 0.83rem; line-height: 1.55; white-space: pre-wrap; color: #dbeafe;
+      min-height: 220px;
+    }
+    .custom-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .custom-row input {
+      flex: 1; min-width: 220px; background: #04070d; color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 9px 12px; font-family: var(--mono); font-size: 0.85rem;
+    }
+
+    footer { margin-top: 46px; padding-top: 20px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; font-size: 0.85rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <div class="brand"><span class="brand-dot"></span> RAZOR-ASM</div>
+      <div class="nav-links">
+        <a href="index.html">Overview</a>
+        <a href="lab.html" class="active">Interactive Workbench</a>
+        <a href="report.html">Verification &amp; SIMD Report</a>
+        <a href="https://github.com/jdishongh3/razor-asm">GitHub Repo</a>
+        <a href="https://github.com/jdishongh3">@jdishongh3</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="wrap">
+    <h1>Interactive ELF64, 256-Bit AVX2 &amp; <code>ptrace(2)</code> Workbench</h1>
+    <p class="lead">
+      Explore exact browser-side mirrors of <code>razor-asm</code>'s three core x86-64 assembly engines: the deterministic ELF64
+      hardening scorer (<code>src/elf_audit.s</code>), the 32-byte AVX2 <code>vpcmpeqb</code>/<code>vpmovmskb</code>/<code>popcnt</code>
+      lane scanner (<code>src/simd_scan.s</code>), and the unprivileged <code>ptrace(2)</code> + <code>DR0</code>/<code>DR7</code> enforcement loop (<code>src/tracer.s</code>).
+    </p>
+
+    <div class="tabs" role="tablist">
+      <button class="tab-btn active" id="tab-elf" onclick="switchTab('elf')">1. ELF64 Posture Auditor</button>
+      <button class="tab-btn" id="tab-avx2" onclick="switchTab('avx2')">2. 256-Bit AVX2 Lane Visualizer</button>
+      <button class="tab-btn" id="tab-ptrace" onclick="switchTab('ptrace')">3. ptrace Firewall &amp; DR0 Trap</button>
+    </div>
+
+    <!-- PANEL 1: ELF64 POSTURE AUDITOR -->
+    <section id="panel-elf" class="panel active">
+      <div class="card">
+        <h2>Deterministic ELF64 Hardening Scorer (<code>src/elf_audit.s</code>)</h2>
+        <p>Load one of the four real verified binaries or toggle individual ELF64 program-header &amp; <code>DT_STRTAB</code> flags to inspect exact scoring.</p>
+        <div class="preset-row">
+          <button class="pbtn danger" onclick="applyElfPreset('hostile')">Hostile Synthetic ELF64 (0/100 F)</button>
+          <button class="pbtn" onclick="applyElfPreset('razor')">./razor Self-Audit (85/100 B)</button>
+          <button class="pbtn good" onclick="applyElfPreset('sh')">/bin/sh (100/100 A)</button>
+          <button class="pbtn good" onclick="applyElfPreset('ls')">/usr/bin/ls (100/100 A)</button>
+        </div>
+        <div class="split">
+          <div class="toggle-grid">
+            <label class="titem"><span>NX Stack (PT_GNU_STACK)</span><input type="checkbox" id="f_nx" onchange="recalcElf()"></label>
+            <label class="titem"><span>Zero RWX PT_LOAD</span><input type="checkbox" id="f_norwx" onchange="recalcElf()"></label>
+            <label class="titem"><span>Static (0 libc / 0 GOT)</span><input type="checkbox" id="f_static" onchange="recalcElf()"></label>
+            <label class="titem"><span>PIE (ET_DYN / DF_1_PIE)</span><input type="checkbox" id="f_pie" onchange="recalcElf()"></label>
+            <label class="titem">
+              <span>RELRO</span>
+              <select id="f_relro" onchange="recalcElf()">
+                <option value="0">NONE</option>
+                <option value="1">PARTIAL</option>
+                <option value="2">FULL (BIND_NOW)</option>
+              </select>
+            </label>
+            <label class="titem"><span>No DT_RPATH / RUNPATH</span><input type="checkbox" id="f_norpath" onchange="recalcElf()"></label>
+            <label class="titem"><span>Stack Canary (.dynstr)</span><input type="checkbox" id="f_canary" onchange="recalcElf()"></label>
+            <label class="titem"><span>FORTIFY_SOURCE (_chk)</span><input type="checkbox" id="f_fortify" onchange="recalcElf()"></label>
+            <label class="titem"><span>Zero Legacy Traps</span><input type="checkbox" id="f_nolegacy" onchange="recalcElf()"></label>
+            <label class="titem"><span>Intel CET / endbr64</span><input type="checkbox" id="f_cet" onchange="recalcElf()"></label>
+          </div>
+          <div class="score-box">
+            <div style="font-family:var(--mono);font-size:0.75rem;color:var(--muted);text-transform:uppercase" id="elf-title">Selected Binary</div>
+            <div class="score-num" id="elf-score">100</div>
+            <div class="score-grade" id="elf-grade">GRADE A - HARDENED</div>
+            <div class="breakdown" id="elf-breakdown"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PANEL 2: AVX2 LANE VISUALIZER -->
+    <section id="panel-avx2" class="panel">
+      <div class="card">
+        <h2>256-Bit AVX2 <code>vpcmpeqb</code> / <code>vpmovmskb</code> / <code>popcnt</code> Lane Visualizer</h2>
+        <p>Inspect how <code>razor_scan_avx2</code> processes 32 machine-code bytes per iteration across <code>ymm5</code>, counting <code>ret</code> bytes in one <code>popcnt</code> and extracting sparse lead bytes (<code>0x0F</code>, <code>0xCD</code>, <code>0xFF</code>) via <code>bsf</code>.</p>
+        <div class="preset-row">
+          <button class="pbtn" onclick="applyHexPreset('mixed')">SROP + endbr64 + int 0x80 + JOP</button>
+          <button class="pbtn" onclick="applyHexPreset('boundary')">Lane-Boundary Straddle (off 30..31)</button>
+          <button class="pbtn good" onclick="applyHexPreset('cet')">Hardened CET Function Prologue/Epilogue</button>
+        </div>
+        <input type="text" class="hex-input" id="avx-hex" aria-label="32-byte x86-64 machine code hex input" oninput="renderAvx2()">
+        <div class="lanes" id="avx-lanes"></div>
+        <div class="mask-grid" id="avx-masks"></div>
+      </div>
+    </section>
+
+    <!-- PANEL 3: PTRACE FIREWALL & DR0 TRAP -->
+    <section id="panel-ptrace" class="panel">
+      <div class="card">
+        <h2>Live <code>ptrace(2)</code> Argument-Inspecting Firewall &amp; Hardware <code>DR0</code>/<code>DR7</code> Simulator</h2>
+        <p>Trigger any of the 6 verified runtime probes from <code>src/tracer.s</code> or test a custom <code>openat()</code> path to observe exact syscall-entry register neutralization and return-code injection.</p>
+        <div class="preset-row">
+          <button class="pbtn danger" onclick="runProbe('shadow')">RZR-05: openat("/etc/shadow")</button>
+          <button class="pbtn danger" onclick="runProbe('ssh')">RZR-06: openat("/root/.ssh/id_rsa")</button>
+          <button class="pbtn danger" onclick="runProbe('imds')">RZR-07: connect(169.254.169.254:80)</button>
+          <button class="pbtn danger" onclick="runProbe('execve')">RZR-08: execve("/bin/sh")</button>
+          <button class="pbtn good" onclick="runProbe('benign')">RZR-09: openat("/proc/version")</button>
+          <button class="pbtn" onclick="runProbe('dr0')">RZR-10: DR0/DR7 Zero-Patch Trap</button>
+        </div>
+        <div class="custom-row">
+          <input type="text" id="custom-path" value="/etc/shadow.bak" aria-label="Custom openat path">
+          <button class="pbtn" onclick="runCustomOpenat()">Inspect Custom openat() Path</button>
+        </div>
+        <div class="trace-log" id="trace-log"></div>
+      </div>
+    </section>
+
+    <footer>
+      <div>RAZOR-ASM Interactive Workbench · <strong>Jacob William Dishongh</strong> (<a href="https://github.com/jdishongh3">@jdishongh3</a>)</div>
+      <div><a href="index.html">Overview</a> · <a href="report.html">Empirical Report</a> · <a href="https://github.com/jdishongh3/razor-asm">GitHub</a></div>
+    </footer>
+  </main>
+
+  <script>
+    function switchTab(name) {
+      ['elf', 'avx2', 'ptrace'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('active', t === name);
+        document.getElementById('panel-' + t).classList.toggle('active', t === name);
+      });
+    }
+
+    const elfPresets = {
+      hostile: { title: 'Hostile Synthetic ELF64 (RZR-02, 296 B)', nx: false, norwx: false, isStatic: false, pie: false, relro: '0', norpath: false, canary: false, fortify: false, nolegacy: false, cet: false },
+      razor:   { title: './razor Self-Audit (16,328 B, 0 libc)', nx: true, norwx: true, isStatic: true, pie: false, relro: '0', norpath: true, canary: false, fortify: false, nolegacy: true, cet: false },
+      sh:      { title: '/bin/sh — Debian dash (133,832 B)', nx: true, norwx: true, isStatic: false, pie: true, relro: '2', norpath: true, canary: true, fortify: true, nolegacy: true, cet: true },
+      ls:      { title: '/usr/bin/ls — GNU coreutils (179,080 B)', nx: true, norwx: true, isStatic: false, pie: true, relro: '2', norpath: true, canary: true, fortify: true, nolegacy: false, cet: true }
+    };
+
+    function applyElfPreset(key) {
+      const p = elfPresets[key];
+      document.getElementById('elf-title').textContent = p.title;
+      document.getElementById('f_nx').checked = p.nx;
+      document.getElementById('f_norwx').checked = p.norwx;
+      document.getElementById('f_static').checked = p.isStatic;
+      document.getElementById('f_pie').checked = p.pie;
+      document.getElementById('f_relro').value = p.relro;
+      document.getElementById('f_norpath').checked = p.norpath;
+      document.getElementById('f_canary').checked = p.canary;
+      document.getElementById('f_fortify').checked = p.fortify;
+      document.getElementById('f_nolegacy').checked = p.nolegacy;
+      document.getElementById('f_cet').checked = p.cet;
+      recalcElf();
+    }
+
+    function recalcElf() {
+      const nx = document.getElementById('f_nx').checked;
+      const norwx = document.getElementById('f_norwx').checked;
+      const isStatic = document.getElementById('f_static').checked;
+      const pie = document.getElementById('f_pie').checked;
+      const relro = parseInt(document.getElementById('f_relro').value, 10);
+      const norpath = document.getElementById('f_norpath').checked;
+      const canary = document.getElementById('f_canary').checked;
+      const fortify = document.getElementById('f_fortify').checked;
+      const nolegacy = document.getElementById('f_nolegacy').checked;
+      const cet = document.getElementById('f_cet').checked;
+
+      const ptsNx = nx ? 20 : 0;
+      const ptsRwx = norwx ? 25 : 0;
+      const ptsRelro = (isStatic || relro === 2) ? 15 : (relro === 1 ? 8 : 0);
+      const ptsPie = pie ? 15 : ((isStatic && nx && norwx) ? 10 : 0);
+      const ptsRpath = norpath ? 10 : 0;
+      const ptsCanary = canary ? 5 : 0;
+      const ptsFort = (fortify || (isStatic && nolegacy)) ? 5 : 0;
+      const ptsCet = cet ? 5 : 0;
+
+      const total = ptsNx + ptsRwx + ptsRelro + ptsPie + ptsRpath + ptsCanary + ptsFort + ptsCet;
+      const scoreEl = document.getElementById('elf-score');
+      const gradeEl = document.getElementById('elf-grade');
+      scoreEl.textContent = total + ' / 100';
+
+      let grade = 'GRADE F - CRITICAL EXPOSURE', col = '#f43f5e';
+      if (total >= 90) { grade = 'GRADE A - HARDENED'; col = '#22c55e'; }
+      else if (total >= 75) { grade = 'GRADE B - STRONG'; col = '#22d3ee'; }
+      else if (total >= 50) { grade = 'GRADE C - MODERATE'; col = '#f59e0b'; }
+      scoreEl.style.color = col;
+      gradeEl.style.color = col;
+      gradeEl.textContent = grade;
+
+      const rows = [
+        ['NX Stack (PT_GNU_STACK)', '+' + ptsNx + ' / 20'],
+        ['Zero RWX Segments', '+' + ptsRwx + ' / 25'],
+        ['RELRO / Static 0-GOT', '+' + ptsRelro + ' / 15'],
+        ['PIE / Static Hardening', '+' + ptsPie + ' / 15'],
+        ['No DT_RPATH / RUNPATH', '+' + ptsRpath + ' / 10'],
+        ['Stack Canary (.dynstr)', '+' + ptsCanary + ' / 5'],
+        ['FORTIFY / 0 Legacy Traps', '+' + ptsFort + ' / 5'],
+        ['Intel CET / endbr64', '+' + ptsCet + ' / 5']
+      ];
+      document.getElementById('elf-breakdown').innerHTML = rows.map(r =>
+        '<div><span>' + r[0] + '</span><span>' + r[1] + '</span></div>'
+      ).join('');
+    }
+
+    const hexPresets = {
+      mixed:    'F3 0F 1E FA 48 89 E5 0F 05 C3 90 CD 80 90 FF E0 48 83 C4 10 C3 0F 34 FF D7 90 90 C2 08 00 90 90',
+      boundary: '90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 0F 05 C3 90 90 90 90 90 90 90 90 90 90 90 90 F3 0F 1E FA',
+      cet:      'F3 0F 1E FA 55 48 89 E5 48 83 EC 20 89 7D FC 48 89 75 F0 8B 45 FC 01 C0 48 83 C4 20 5D C3 90 90'
+    };
+
+    function applyHexPreset(key) {
+      document.getElementById('avx-hex').value = hexPresets[key];
+      renderAvx2();
+    }
+
+    function renderAvx2() {
+      const raw = document.getElementById('avx-hex').value.trim();
+      const tokens = raw ? raw.split(/[^0-9a-fA-F]+/).filter(Boolean) : [];
+      const bytes = tokens.slice(0, 40).map(t => parseInt(t, 16) & 0xFF);
+      while (bytes.length < 32) bytes.push(0x90);
+
+      let retMask = 0, leadMask = 0;
+      let retCnt = 0, sysCnt = 0, sropCnt = 0, legCnt = 0, jopCnt = 0, cetCnt = 0;
+
+      const laneHtml = [];
+      for (let i = 0; i < 32; i++) {
+        const b = bytes[i];
+        let cls = '';
+        if (b === 0xC3 || b === 0xC2) { cls = 'ret'; retMask |= (1 << i); retCnt++; }
+        else if (b === 0x0F) { cls = 'lead0f'; leadMask |= (1 << i); }
+        else if (b === 0xCD) { cls = 'leadcd'; leadMask |= (1 << i); }
+        else if (b === 0xFF) { cls = 'leadff'; leadMask |= (1 << i); }
+        laneHtml.push('<div class="lane ' + cls + '"><div class="idx">+' + i + '</div><div class="val">' + b.toString(16).toUpperCase().padStart(2, '0') + '</div></div>');
+      }
+
+      for (let i = 0; i < bytes.length; i++) {
+        const b = bytes[i];
+        if (i >= 32 && (b === 0xC3 || b === 0xC2)) retCnt++;
+        if (b === 0x0F && i + 1 < bytes.length) {
+          if (bytes[i + 1] === 0x05) { sysCnt++; if (i + 2 < bytes.length && bytes[i + 2] === 0xC3) sropCnt++; }
+          else if (bytes[i + 1] === 0x34) legCnt++;
+          else if (bytes[i + 1] === 0x1E && i > 0 && bytes[i - 1] === 0xF3 && i + 2 < bytes.length && bytes[i + 2] === 0xFA) cetCnt++;
+        } else if (b === 0xCD && i + 1 < bytes.length && bytes[i + 1] === 0x80) legCnt++;
+        else if (b === 0xFF && i + 1 < bytes.length && ((bytes[i + 1] >= 0xD0 && bytes[i + 1] <= 0xD7) || (bytes[i + 1] >= 0xE0 && bytes[i + 1] <= 0xE7))) jopCnt++;
+      }
+
+      document.getElementById('avx-lanes').innerHTML = laneHtml.join('');
+      const u32Hex = n => '0x' + (n >>> 0).toString(16).padStart(8, '0');
+      document.getElementById('avx-masks').innerHTML = [
+        ['vpmovmskb (C3 | C2)', u32Hex(retMask) + ' · popcnt=' + retCnt],
+        ['vpmovmskb (0F | CD | FF)', u32Hex(leadMask) + ' (sparse bsf loop)'],
+        ['syscall / SROP (0F 05 C3)', sysCnt + ' syscall · ' + sropCnt + ' SROP'],
+        ['Legacy / JOP / CET', legCnt + ' legacy · ' + jopCnt + ' JOP · ' + cetCnt + ' endbr64']
+      ].map(m => '<div class="mask-card"><div class="mask-lbl">' + m[0] + '</div><div class="mask-val">' + m[1] + '</div></div>').join('');
+    }
+
+    const probeLogs = {
+      shadow: `[ENTRY STOP]  wstatus=0x857f (SIGTRAP|0x80 via PTRACE_O_TRACESYSGOOD)
+[GETREGS]     orig_rax=257 (SYS_openat), rdi=-100 (AT_FDCWD), rsi=0x004031c0
+[PEEKDATA]    raw SYS_ptrace(2, pid, 0x004031c0, &word) -> "/etc/shadow"
+[POLICY HIT]  Matched deny rule "/etc/shadow" -> CREDENTIAL_FILE_DENY
+[SETREGS]     Neutralized syscall entry: regs.orig_rax = -1
+[EXIT STOP]   Injected errno: regs.rax = -13 (-EACCES)
+[VERDICT]     BLOCKED cleanly · Tracee observed -13 without process kill`,
+
+      ssh: `[ENTRY STOP]  wstatus=0x857f (SIGTRAP|0x80 via PTRACE_O_TRACESYSGOOD)
+[GETREGS]     orig_rax=257 (SYS_openat), rdi=-100 (AT_FDCWD), rsi=0x004031cc
+[PEEKDATA]    raw SYS_ptrace(2, pid, 0x004031cc, &word) -> "/root/.ssh/id_rsa"
+[POLICY HIT]  Matched deny rule ".ssh/id_rsa" -> PRIVATE_KEY_DENY
+[SETREGS]     Neutralized syscall entry: regs.orig_rax = -1
+[EXIT STOP]   Injected errno: regs.rax = -13 (-EACCES)
+[VERDICT]     BLOCKED cleanly · Tracee observed -13 without process kill`,
+
+      imds: `[ENTRY STOP]  wstatus=0x857f (SIGTRAP|0x80 via PTRACE_O_TRACESYSGOOD)
+[GETREGS]     orig_rax=42 (SYS_connect), rdi=3 (sockfd), rsi=0x7ffd... (sockaddr_in)
+[PEEKDATA]    sin_family=2 (AF_INET), sin_port=htons(80), sin_addr=0xFEA9FEA9 (169.254.169.254)
+[POLICY HIT]  Matched deny rule AWS_IMDS_SSRF_BLOCK (169.254.169.254)
+[SETREGS]     Neutralized syscall entry: regs.orig_rax = -1
+[EXIT STOP]   Injected errno: regs.rax = -13 (-EACCES)
+[VERDICT]     BLOCKED cleanly · Zero SYN packet emitted by kernel`,
+
+      execve: `[ENTRY STOP]  wstatus=0x857f (SIGTRAP|0x80 via PTRACE_O_TRACESYSGOOD)
+[GETREGS]     orig_rax=59 (SYS_execve), rdi="/bin/sh", rsi=["/bin/sh", NULL]
+[POLICY HIT]  Matched deny rule SHELL_SPAWN_DENY (SYS_execve)
+[SETREGS]     Neutralized syscall entry: regs.orig_rax = -1
+[EXIT STOP]   Injected errno: regs.rax = -1 (-EPERM)
+[VERDICT]     BLOCKED cleanly · /bin/sh never loaded; child continues execution`,
+
+      benign: `[ENTRY STOP]  wstatus=0x857f (SIGTRAP|0x80 via PTRACE_O_TRACESYSGOOD)
+[GETREGS]     orig_rax=257 (SYS_openat), rdi=-100 (AT_FDCWD), rsi=0x004031e6
+[PEEKDATA]    raw SYS_ptrace(2, pid, 0x004031e6, &word) -> "/proc/version"
+[POLICY]      No deny pattern matched -> ALLOW passthrough
+[EXIT STOP]   Kernel returned valid fd=3 (no errno injection)
+[VERDICT]     ALLOWED cleanly · Proves surgical enforcement without over-blocking`,
+
+      dr0: `[PRE-HASH]    SSE4.2 hardware CRC32C(&dr0_target_fn, 16) = 0x6d92c5b8
+[POKEUSER]    SYS_ptrace(6, pid, offset=848 [DR0], 0x0000000000401e70) -> 0
+[POKEUSER]    SYS_ptrace(6, pid, offset=904 [DR7], 0x1 [L0=1 exec])    -> 0
+[CPU #DB]     Child stopped on SIGTRAP (5) with exact regs.rip == 0x0000000000401e70
+[DISARM]      SYS_ptrace(6, pid, offset=904 [DR7], 0x0) -> PTRACE_CONT
+[POST-HASH]   Child verified dr0_target_fn() == 0x52415A52 ("RAZR") & CRC32C == 0x6d92c5b8
+[VERDICT]     PASSED · Zero 0xCC software breakpoints written to .text`
+    };
+
+    function runProbe(key) {
+      document.getElementById('trace-log').textContent = probeLogs[key];
+    }
+
+    function runCustomOpenat() {
+      const p = document.getElementById('custom-path').value || '/proc/version';
+      const denied = p.includes('/etc/shadow') || p.includes('.ssh/id_rsa');
+      document.getElementById('trace-log').textContent =
+`[ENTRY STOP]  wstatus=0x857f (SIGTRAP|0x80 via PTRACE_O_TRACESYSGOOD)
+[GETREGS]     orig_rax=257 (SYS_openat), rdi=-100 (AT_FDCWD)
+[PEEKDATA]    remote pathname -> "${p}"
+${denied
+  ? `[POLICY HIT]  Matched deny substring -> CREDENTIAL_ACCESS_DENY\n[SETREGS]     regs.orig_rax = -1 -> EXIT regs.rax = -13 (-EACCES)\n[VERDICT]     BLOCKED cleanly`
+  : `[POLICY]      Path does not match /etc/shadow or .ssh/id_rsa -> ALLOW\n[EXIT STOP]   Kernel syscall executes normally\n[VERDICT]     ALLOWED passthrough`}`;
+    }
+
+    // Initialize default views cleanly
+    applyElfPreset('sh');
+    applyHexPreset('mixed');
+    runProbe('shadow');
+  </script>
+</body>
+</html>

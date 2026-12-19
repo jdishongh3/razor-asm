@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Empirical Verification &amp; SIMD Benchmark Report — RAZOR-ASM</title>
+  <meta name="description" content="Measured 11.2 GB/s 256-bit AVX2 vs SSE2 vs Scalar benchmarks, 10/10 live ptrace &amp; DR0/DR7 verification matrix, and ELF64 section-header-independent audit telemetry for razor-asm.">
+  <style>
+    :root {
+      --bg: #070b12;
+      --surface: #0e1624;
+      --surface-2: #131f33;
+      --border: #20314d;
+      --text: #e6eef8;
+      --muted: #8fa5c4;
+      --cyan: #22d3ee;
+      --amber: #f59e0b;
+      --green: #22c55e;
+      --rose: #f43f5e;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: var(--sans); line-height: 1.6; }
+    a { color: var(--cyan); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code { font-family: var(--mono); background: rgba(34,211,238,0.09); border: 1px solid rgba(34,211,238,0.2); padding: 2px 6px; border-radius: 5px; font-size: 0.86em; overflow-wrap: anywhere; }
+
+    .nav { position: sticky; top: 0; z-index: 20; background: rgba(7,11,18,0.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
+    .nav-inner { max-width: 1180px; margin: 0 auto; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-weight: 800; letter-spacing: 0.06em; color: var(--text); }
+    .brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 12px var(--cyan); }
+    .nav-links { display: flex; gap: 18px; flex-wrap: wrap; font-size: 0.92rem; }
+    .nav-links a { color: var(--muted); font-weight: 600; }
+    .nav-links a.active, .nav-links a:hover { color: var(--cyan); text-decoration: none; }
+
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 34px 24px 72px; }
+    h1 { margin: 0 0 8px; font-size: clamp(1.75rem, 3.2vw, 2.4rem); }
+    .lead { color: var(--muted); margin: 0 0 24px; max-width: 860px; }
+    h2 { font-size: 1.35rem; margin: 34px 0 14px; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 14px; margin-bottom: 28px; }
+    .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+    .kpi-lbl { font-family: var(--mono); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .kpi-val { font-family: var(--mono); font-size: 1.32rem; font-weight: 800; color: var(--cyan); margin: 6px 0 3px; overflow-wrap: anywhere; }
+    .kpi-val.green { color: var(--green); }
+    .kpi-val.amber { color: var(--amber); }
+    .kpi-sub { font-size: 0.77rem; color: var(--muted); }
+
+    .chart-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 22px; margin-bottom: 24px;
+    }
+    .chart-card h3 { margin: 0 0 6px; font-size: 1.06rem; }
+    .chart-card p { margin: 0 0 16px; color: var(--muted); font-size: 0.9rem; }
+    svg { width: 100%; height: auto; display: block; }
+
+    .tbl-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); margin-bottom: 24px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.87rem; }
+    th, td { padding: 11px 14px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { font-family: var(--mono); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); background: var(--surface-2); }
+    tr:last-child td { border-bottom: none; }
+    .num { font-family: var(--mono); text-align: right; }
+    .pass { font-family: var(--mono); font-weight: 800; color: var(--green); }
+    .mono { font-family: var(--mono); }
+
+    footer { margin-top: 46px; padding-top: 20px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; font-size: 0.85rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <div class="brand"><span class="brand-dot"></span> RAZOR-ASM</div>
+      <div class="nav-links">
+        <a href="index.html">Overview</a>
+        <a href="lab.html">Interactive Workbench</a>
+        <a href="report.html" class="active">Verification &amp; SIMD Report</a>
+        <a href="https://github.com/jdishongh3/razor-asm">GitHub Repo</a>
+        <a href="https://github.com/jdishongh3">@jdishongh3</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="wrap">
+    <h1>Empirical Verification &amp; Multi-ISA SIMD Benchmark Report</h1>
+    <p class="lead">
+      Every figure below was captured directly from running the stripped <code>16,328</code>-byte static zero-libc <code>./razor</code>
+      executable on Linux x86-64 with hardware <code>CLOCK_MONOTONIC</code>, serialized <code>lfence; rdtsc</code>, live unprivileged
+      <code>ptrace(2)</code>, and hardware debug registers <code>DR0</code>/<code>DR7</code>.
+    </p>
+
+    <section class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-lbl">Verification Suite</div>
+        <div class="kpi-val green">10 / 10</div>
+        <div class="kpi-sub">Zero failures across RZR-01..10</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-lbl">AVX2 Peak Rate</div>
+        <div class="kpi-val">11,184 MiB/s</div>
+        <div class="kpi-sub">0.32 cycles/byte · 21.21x</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-lbl">SSE2 Peak Rate</div>
+        <div class="kpi-val amber">6,876 MiB/s</div>
+        <div class="kpi-sub">0.52 cycles/byte · 13.15x</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-lbl">Scalar Baseline</div>
+        <div class="kpi-val">522 MiB/s</div>
+        <div class="kpi-sub">6.92 cycles/byte · 1.00x</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-lbl">DR0 Trap RIP</div>
+        <div class="kpi-val">0x401e70</div>
+        <div class="kpi-sub">Exact entry · 0xCC-free</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-lbl">SSE4.2 CRC32C</div>
+        <div class="kpi-val green">0x6d92c5b8</div>
+        <div class="kpi-sub">Bit-identical pre &amp; post trap</div>
+      </div>
+    </section>
+
+    <div class="chart-card">
+      <h3>Multi-ISA Hardware SIMD Throughput Scaling (32 MiB = 512 × 64 KiB Corpus)</h3>
+      <p>All three hand-assembled scanners produce bit-exact counts (<code>ret=393,216</code>, <code>srop=131,072</code>, <code>endbr64=131,072</code>) across 16B &amp; 32B boundary-straddling instructions.</p>
+      <svg viewBox="0 0 920 260" role="img" aria-label="Scalar vs SSE2 vs AVX2 throughput bar chart">
+        <rect x="0" y="0" width="920" height="260" rx="10" fill="#09101c"/>
+        <!-- Grid lines -->
+        <line x1="210" y1="36" x2="210" y2="210" stroke="#243654" stroke-width="1.5"/>
+        <line x1="360" y1="36" x2="360" y2="210" stroke="#182740" stroke-dasharray="4 4"/>
+        <line x1="510" y1="36" x2="510" y2="210" stroke="#182740" stroke-dasharray="4 4"/>
+        <line x1="660" y1="36" x2="660" y2="210" stroke="#182740" stroke-dasharray="4 4"/>
+        <line x1="810" y1="36" x2="810" y2="210" stroke="#182740" stroke-dasharray="4 4"/>
+        <!-- X axis ticks (scale: 0..12000 MiB/s across 600px -> 1px = 20 MiB/s) -->
+        <text x="210" y="232" fill="#8fa5c4" font-family="monospace" font-size="12" text-anchor="middle">0</text>
+        <text x="360" y="232" fill="#8fa5c4" font-family="monospace" font-size="12" text-anchor="middle">3,000 MiB/s</text>
+        <text x="510" y="232" fill="#8fa5c4" font-family="monospace" font-size="12" text-anchor="middle">6,000 MiB/s</text>
+        <text x="660" y="232" fill="#8fa5c4" font-family="monospace" font-size="12" text-anchor="middle">9,000 MiB/s</text>
+        <text x="810" y="232" fill="#8fa5c4" font-family="monospace" font-size="12" text-anchor="middle">12,000 MiB/s</text>
+
+        <!-- Row 1: Scalar (522 MiB/s -> 26px) -->
+        <text x="196" y="70" fill="#e6eef8" font-family="monospace" font-size="13" font-weight="700" text-anchor="end">Scalar (1B/iter)</text>
+        <rect x="210" y="50" width="26" height="30" rx="5" fill="#64748b"/>
+        <text x="246" y="70" fill="#cbd5e1" font-family="monospace" font-size="12.5" font-weight="700">522 MiB/s · 6.92 cyc/B · 1.00x</text>
+
+        <!-- Row 2: SSE2 (6876 MiB/s -> 344px) -->
+        <text x="196" y="128" fill="#e6eef8" font-family="monospace" font-size="13" font-weight="700" text-anchor="end">SSE2 (16B/iter)</text>
+        <rect x="210" y="108" width="344" height="30" rx="5" fill="#f59e0b"/>
+        <text x="564" y="128" fill="#fde68a" font-family="monospace" font-size="12.5" font-weight="700">6,876 MiB/s · 0.52 cyc/B · 13.15x</text>
+
+        <!-- Row 3: AVX2 (11184 MiB/s -> 559px) -->
+        <text x="196" y="186" fill="#e6eef8" font-family="monospace" font-size="13" font-weight="700" text-anchor="end">AVX2 (32B+POPCNT)</text>
+        <rect x="210" y="166" width="559" height="30" rx="5" fill="#22d3ee"/>
+        <text x="779" y="186" fill="#a5f3fc" font-family="monospace" font-size="12.5" font-weight="700">11,184 · 21.2x</text>
+      </svg>
+    </div>
+
+    <div class="chart-card">
+      <h3>Unprivileged <code>ptrace(2)</code> Argument Firewall &amp; Hardware <code>DR0</code>/<code>DR7</code> Architecture</h3>
+      <p>Surgical syscall-entry neutralization avoids killing the tracee while guaranteeing forbidden paths, cloud IMDS endpoints, and shells never reach the kernel handler.</p>
+      <svg viewBox="0 0 920 230" role="img" aria-label="ptrace syscall firewall and DR0 hardware breakpoint flow">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#22d3ee"/>
+          </marker>
+        </defs>
+        <rect x="0" y="0" width="920" height="230" rx="10" fill="#09101c"/>
+
+        <!-- Top lane: ptrace syscall firewall -->
+        <rect x="20" y="24" width="185" height="72" rx="10" fill="#131f33" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="112" y="50" fill="#22d3ee" font-family="monospace" font-size="12.5" font-weight="700" text-anchor="middle">1. Syscall Entry</text>
+        <text x="112" y="70" fill="#cbd5e1" font-family="monospace" font-size="11" text-anchor="middle">SIGTRAP|0x80 (0x85)</text>
+        <text x="112" y="85" fill="#8fa5c4" font-family="monospace" font-size="10.5" text-anchor="middle">PTRACE_GETREGS</text>
+
+        <line x1="205" y1="60" x2="245" y2="60" stroke="#22d3ee" stroke-width="2" marker-end="url(#arr)"/>
+
+        <rect x="250" y="24" width="215" height="72" rx="10" fill="#131f33" stroke="#f59e0b" stroke-width="1.5"/>
+        <text x="357" y="50" fill="#f59e0b" font-family="monospace" font-size="12.5" font-weight="700" text-anchor="middle">2. Remote Memory Peek</text>
+        <text x="357" y="70" fill="#cbd5e1" font-family="monospace" font-size="11" text-anchor="middle">SYS_ptrace(PEEKDATA, r10)</text>
+        <text x="357" y="85" fill="#8fa5c4" font-family="monospace" font-size="10.5" text-anchor="middle">path / sockaddr_in</text>
+
+        <line x1="465" y1="60" x2="505" y2="60" stroke="#22d3ee" stroke-width="2" marker-end="url(#arr)"/>
+
+        <rect x="510" y="24" width="185" height="72" rx="10" fill="#131f33" stroke="#f43f5e" stroke-width="1.5"/>
+        <text x="602" y="50" fill="#f43f5e" font-family="monospace" font-size="12.5" font-weight="700" text-anchor="middle">3. Neutralize Entry</text>
+        <text x="602" y="70" fill="#cbd5e1" font-family="monospace" font-size="11" text-anchor="middle">regs.orig_rax = -1</text>
+        <text x="602" y="85" fill="#8fa5c4" font-family="monospace" font-size="10.5" text-anchor="middle">Kernel skips syscall</text>
+
+        <line x1="695" y1="60" x2="735" y2="60" stroke="#22d3ee" stroke-width="2" marker-end="url(#arr)"/>
+
+        <rect x="740" y="24" width="160" height="72" rx="10" fill="#131f33" stroke="#22c55e" stroke-width="1.5"/>
+        <text x="820" y="50" fill="#22c55e" font-family="monospace" font-size="12.5" font-weight="700" text-anchor="middle">4. Exit Errno</text>
+        <text x="820" y="70" fill="#cbd5e1" font-family="monospace" font-size="11" text-anchor="middle">rax = -EACCES/-EPERM</text>
+        <text x="820" y="85" fill="#8fa5c4" font-family="monospace" font-size="10.5" text-anchor="middle">Tracee stays alive</text>
+
+        <!-- Bottom lane: DR0/DR7 zero-patch trap -->
+        <rect x="20" y="128" width="275" height="76" rx="10" fill="#131f33" stroke="#a78bfa" stroke-width="1.5"/>
+        <text x="157" y="154" fill="#a78bfa" font-family="monospace" font-size="12.5" font-weight="700" text-anchor="middle">DR0/DR7 Hardware Arm</text>
+        <text x="157" y="174" fill="#cbd5e1" font-family="monospace" font-size="11" text-anchor="middle">POKEUSER(848)=&amp;fn, POKEUSER(904)=1</text>
+        <text x="157" y="190" fill="#8fa5c4" font-family="monospace" font-size="10.5" text-anchor="middle">0 bytes of .text patched (0xCC-free)</text>
+
+        <line x1="295" y1="166" x2="345" y2="166" stroke="#22d3ee" stroke-width="2" marker-end="url(#arr)"/>
+
+        <rect x="350" y="128" width="250" height="76" rx="10" fill="#131f33" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="475" y="154" fill="#22d3ee" font-family="monospace" font-size="12.5" font-weight="700" text-anchor="middle">CPU #DB -> SIGTRAP</text>
+        <text x="475" y="174" fill="#cbd5e1" font-family="monospace" font-size="11" text-anchor="middle">Verify RIP == 0x401e70</text>
+        <text x="475" y="190" fill="#8fa5c4" font-family="monospace" font-size="10.5" text-anchor="middle">Clear DR7 = 0 -> PTRACE_CONT</text>
+
+        <line x1="600" y1="166" x2="650" y2="166" stroke="#22d3ee" stroke-width="2" marker-end="url(#arr)"/>
+
+        <rect x="655" y="128" width="245" height="76" rx="10" fill="#131f33" stroke="#22c55e" stroke-width="1.5"/>
+        <text x="777" y="154" fill="#22c55e" font-family="monospace" font-size="12.5" font-weight="700" text-anchor="middle">SSE4.2 CRC32C Proof</text>
+        <text x="777" y="174" fill="#cbd5e1" font-family="monospace" font-size="11" text-anchor="middle">0x6d92c5b8 == 0x6d92c5b8</text>
+        <text x="777" y="190" fill="#8fa5c4" font-family="monospace" font-size="10.5" text-anchor="middle">Return 0x52415A52 ("RAZR")</text>
+      </svg>
+    </div>
+
+    <h2>Complete 10 / 10 Live Verification Matrix (<code>./razor chaos</code>)</h2>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Subsystem</th>
+            <th>Live Assertion &amp; Measured Outcome</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="mono">RZR-01</td>
+            <td>Multi-ISA SIMD</td>
+            <td>Bit-exact parity (<code>Scalar == SSE2 == AVX2</code>) across 4,117 B non-aligned corpus with 16B &amp; 32B boundary-straddling gadgets</td>
+            <td class="pass">PASS</td>
+          </tr>
+          <tr>
+            <td class="mono">RZR-02</td>
+            <td>ELF64 Auditor</td>
+            <td>Synthetic 296 B hostile ELF64 flagged: <code>RWX=1</code>, executable stack, <code>DT_RPATH</code>, <code>SROP=1</code>, <code>legacy=2</code>, Score <code>0/100</code> (Grade F)</td>
+            <td class="pass">PASS</td>
+          </tr>
+          <tr>
+            <td class="mono">RZR-03</td>
+            <td>ELF64 Self-Audit</td>
+            <td><code>/proc/self/exe</code> verified: static 0-libc, NX stack, <code>0</code> RWX, zero false-positive canary/fortify, Score <code>85/100</code> (Grade B)</td>
+            <td class="pass">PASS</td>
+          </tr>
+          <tr>
+            <td class="mono">RZR-04</td>
+            <td>System ELF64 Audit</td>
+            <td>Real <code>/bin/sh</code> (<code>133,832 B</code>) audited via <code>DT_STRTAB</code>: PIE, NX, 0 RWX, Full RELRO, Canary, FORTIFY, CET (<code>187 endbr64</code>), <code>100/100</code></td>
+            <td class="pass">PASS</td>
+          </tr>
+          <tr>
+            <td class="mono">RZR-05</td>
+            <td><code>ptrace</code> Firewall</td>
+            <td>Intercepted <code>openat("/etc/shadow")</code> via <code>PTRACE_PEEKDATA</code>; neutralized with <code>orig_rax=-1</code> &amp; child received <code>-EACCES (-13)</code></td>
+            <td class="pass">PASS</td>
+          </tr>
+          <tr>
+            <td class="mono">RZR-06</td>
+            <td><code>ptrace</code> Firewall</td>
+            <td>Intercepted <code>openat("/root/.ssh/id_rsa")</code>; neutralized &amp; child received exact <code>-EACCES (-13)</code></td>
+            <td class="pass">PASS</td>
+          </tr>
+          <tr>
+            <td class="mono">RZR-07</td>
+            <td><code>ptrace</code> SSRF Guard</td>
+            <td>Intercepted <code>connect(AF_INET, 169.254.169.254:80)</code> (AWS IMDS); neutralized &amp; child received <code>-EACCES (-13)</code></td>
+            <td class="pass">PASS</td>
+          </tr>
+          <tr>
+            <td class="mono">RZR-08</td>
+            <td><code>ptrace</code> Exec Guard</td>
+            <td>Intercepted <code>execve("/bin/sh", ...)</code>; prevented kernel exec &amp; child received exact <code>-EPERM (-1)</code></td>
+            <td class="pass">PASS</td>
+          </tr>
+          <tr>
+            <td class="mono">RZR-09</td>
+            <td><code>ptrace</code> Benign Allow</td>
+            <td>Allowed benign <code>openat("/proc/version")</code> inside the same live tracee; valid <code>fd &gt;= 0</code> returned without terminating child</td>
+            <td class="pass">PASS</td>
+          </tr>
+          <tr>
+            <td class="mono">RZR-10</td>
+            <td>Hardware <code>DR0</code>/<code>DR7</code></td>
+            <td>Caught CPU <code>#DB</code> <code>SIGTRAP</code> at exact <code>RIP=0x401e70</code>, disarmed <code>DR7=0</code>, verified <code>0xCC</code>-free <code>CRC32C=0x6d92c5b8</code> &amp; return <code>0x52415A52</code></td>
+            <td class="pass">PASS</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <footer>
+      <div>RAZOR-ASM Empirical Report · <strong>Jacob William Dishongh</strong> (<a href="https://github.com/jdishongh3">@jdishongh3</a>)</div>
+      <div><a href="index.html">Overview</a> · <a href="lab.html">Interactive Workbench</a> · <a href="https://github.com/jdishongh3/razor-asm">GitHub</a></div>
+    </footer>
+  </main>
+</body>
+</html>

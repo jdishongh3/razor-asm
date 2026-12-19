@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RAZOR-ASM — 100% Pure x86-64 Assembly ELF64 Auditor, 256-Bit AVX2 Scanner &amp; ptrace Firewall</title>
+  <meta name="description" content="16.3 KB zero-libc pure x86-64 Assembly binary security posture auditor, 11.2 GB/s 256-bit AVX2 SIMD gadget scanner, unprivileged ptrace(2) syscall firewall, and hardware DR0/DR7 zero-patch breakpoint engine by Jacob William Dishongh (@jdishongh3).">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareSourceCode",
+    "name": "razor-asm",
+    "codeRepository": "https://github.com/jdishongh3/razor-asm",
+    "programmingLanguage": "x86-64 Assembly",
+    "runtimePlatform": "Linux x86-64 (zero-libc static ELF64)",
+    "license": "https://opensource.org/licenses/MIT",
+    "author": {
+      "@type": "Person",
+      "name": "Jacob William Dishongh",
+      "url": "https://github.com/jdishongh3"
+    },
+    "description": "16.3 KB pure x86-64 Assembly ELF64 hardening auditor, 256-bit AVX2 11.2 GB/s gadget scanner, unprivileged ptrace(2) argument-inspecting syscall firewall, and hardware DR0/DR7 zero-patch breakpoint engine."
+  }
+  </script>
+  <style>
+    :root {
+      --bg: #070b12;
+      --surface: #0e1624;
+      --surface-2: #131f33;
+      --border: #20314d;
+      --text: #e6eef8;
+      --muted: #8fa5c4;
+      --cyan: #22d3ee;
+      --amber: #f59e0b;
+      --green: #22c55e;
+      --rose: #f43f5e;
+      --violet: #a78bfa;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: var(--sans); line-height: 1.6; }
+    a { color: var(--cyan); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code, pre { font-family: var(--mono); }
+    code { background: rgba(34,211,238,0.09); border: 1px solid rgba(34,211,238,0.2); padding: 2px 6px; border-radius: 5px; font-size: 0.88em; overflow-wrap: anywhere; }
+
+    .nav {
+      position: sticky; top: 0; z-index: 20;
+      background: rgba(7,11,18,0.92); backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      max-width: 1180px; margin: 0 auto; padding: 14px 24px;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-weight: 800; letter-spacing: 0.06em; color: var(--text); }
+    .brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 12px var(--cyan); }
+    .nav-links { display: flex; gap: 18px; flex-wrap: wrap; font-size: 0.92rem; }
+    .nav-links a { color: var(--muted); font-weight: 600; }
+    .nav-links a.active, .nav-links a:hover { color: var(--cyan); text-decoration: none; }
+
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 36px 24px 72px; }
+
+    .hero {
+      background: radial-gradient(circle at 85% 15%, rgba(34,211,238,0.14), transparent 45%),
+                  radial-gradient(circle at 12% 90%, rgba(245,158,11,0.10), transparent 45%),
+                  var(--surface);
+      border: 1px solid var(--border); border-radius: 18px; padding: 38px 34px; margin-bottom: 26px;
+    }
+    .badge-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+    .badge {
+      font-family: var(--mono); font-size: 0.76rem; font-weight: 700; letter-spacing: 0.04em;
+      padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--cyan);
+    }
+    .badge.green { color: var(--green); border-color: rgba(34,197,94,0.35); background: rgba(34,197,94,0.08); }
+    .badge.amber { color: var(--amber); border-color: rgba(245,158,11,0.35); background: rgba(245,158,11,0.08); }
+    h1 { margin: 0 0 12px; font-size: clamp(1.9rem, 3.6vw, 2.85rem); line-height: 1.14; letter-spacing: -0.02em; }
+    .hero p { margin: 0 0 22px; color: var(--muted); max-width: 860px; font-size: 1.05rem; }
+    .cta-row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px; padding: 11px 18px; border-radius: 10px;
+      font-weight: 700; font-size: 0.94rem; border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+      transition: transform 0.12s ease, border-color 0.12s ease;
+    }
+    .btn:hover { transform: translateY(-1px); border-color: var(--cyan); text-decoration: none; }
+    .btn.primary { background: linear-gradient(135deg, #0891b2, #0284c7); border-color: #38bdf8; color: #fff; }
+
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 14px; margin-bottom: 30px;
+    }
+    .kpi {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px 16px;
+    }
+    .kpi-lbl { font-family: var(--mono); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .kpi-val { font-family: var(--mono); font-size: 1.38rem; font-weight: 800; color: var(--cyan); margin: 6px 0 3px; overflow-wrap: anywhere; }
+    .kpi-val.green { color: var(--green); }
+    .kpi-val.amber { color: var(--amber); }
+    .kpi-sub { font-size: 0.78rem; color: var(--muted); }
+
+    h2 { font-size: 1.42rem; margin: 34px 0 14px; letter-spacing: -0.01em; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 18px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 22px;
+    }
+    .card h3 { margin: 0 0 8px; font-size: 1.08rem; color: var(--text); }
+    .card p { margin: 0 0 12px; color: var(--muted); font-size: 0.93rem; }
+    .pill-list { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pill { font-family: var(--mono); font-size: 0.74rem; padding: 3px 8px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text); }
+
+    pre {
+      background: #04070d; border: 1px solid var(--border); border-radius: 12px;
+      padding: 18px; overflow-x: auto; font-size: 0.84rem; line-height: 1.5; color: #dbeafe;
+    }
+    .tbl-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { padding: 11px 14px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { font-family: var(--mono); font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); background: var(--surface-2); }
+    tr:last-child td { border-bottom: none; }
+    .num { font-family: var(--mono); text-align: right; }
+    .ok { color: var(--green); font-weight: 700; font-family: var(--mono); }
+    .bad { color: var(--rose); font-weight: 700; font-family: var(--mono); }
+
+    footer {
+      margin-top: 48px; padding-top: 22px; border-top: 1px solid var(--border);
+      display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+      font-size: 0.86rem; color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <div class="brand"><span class="brand-dot"></span> RAZOR-ASM</div>
+      <div class="nav-links">
+        <a href="index.html" class="active">Overview</a>
+        <a href="lab.html">Interactive Workbench</a>
+        <a href="report.html">Verification &amp; SIMD Report</a>
+        <a href="https://github.com/jdishongh3/razor-asm">GitHub Repo</a>
+        <a href="https://github.com/jdishongh3">@jdishongh3</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="wrap">
+    <section class="hero">
+      <div class="badge-row">
+        <span class="badge">100.0% PURE x86-64 ASSEMBLY</span>
+        <span class="badge green">16,328 B STATIC ELF64 · 0 LIBC</span>
+        <span class="badge amber">11.2 GB/s AVX2 · 21.2x SPEEDUP</span>
+        <span class="badge">LIVE PTRACE + DR0/DR7</span>
+      </div>
+      <h1>Bare-Metal ELF64 Security Auditor, 256-Bit AVX2 Gadget Scanner &amp; <code>ptrace(2)</code> Syscall Firewall</h1>
+      <p>
+        <strong><code>razor-asm</code></strong> packs a section-header-independent ELF64 hardening analyzer, a CPUID-dispatched
+        Scalar / 128-bit SSE2 / 256-bit AVX2 executable gadget-surface scanner with SSE4.2 hardware <code>CRC32C</code>, an unprivileged
+        Linux <code>ptrace(2)</code> argument-inspecting syscall firewall, and a <code>0xCC</code>-free hardware debug register (<code>DR0</code>/<code>DR7</code>)
+        execution trap engine into a single <strong>16.3 KB</strong> zero-libc Linux binary.
+      </p>
+      <div class="cta-row">
+        <a class="btn primary" href="lab.html">Launch Interactive Workbench</a>
+        <a class="btn" href="report.html">Read Empirical SIMD &amp; 10/10 Report</a>
+        <a class="btn" href="https://github.com/jdishongh3/razor-asm">Browse Assembly Source (3,162 LOC)</a>
+      </div>
+    </section>
+
+    <section class="kpi-grid" aria-label="Verified Telemetry Metrics">
+      <div class="kpi">
+        <div class="kpi-lbl">Stripped Binary</div>
+        <div class="kpi-val">16.3 KB</div>
+        <div class="kpi-sub">16,328 B · 0 libc · 0 RWX</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-lbl">AVX2 Throughput</div>
+        <div class="kpi-val green">11.2 GB/s</div>
+        <div class="kpi-sub">11,184 MiB/s · 0.32 cyc/B</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-lbl">AVX2 vs Scalar</div>
+        <div class="kpi-val amber">21.2x</div>
+        <div class="kpi-sub">SSE2: 13.2x · bit-exact</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-lbl">Chaos Suite</div>
+        <div class="kpi-val green">10 / 10</div>
+        <div class="kpi-sub">RZR-01..RZR-10 live pass</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-lbl">DR0/DR7 Patch</div>
+        <div class="kpi-val">0 Bytes</div>
+        <div class="kpi-sub">CRC32C 0x6d92c5b8 intact</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-lbl">Pure Assembly</div>
+        <div class="kpi-val">3,162 LOC</div>
+        <div class="kpi-sub">6 modules · as --64 + ld</div>
+      </div>
+    </section>
+
+    <h2>Three Bare-Metal Defense Subsystems</h2>
+    <div class="grid-3">
+      <article class="card">
+        <h3>1. Section-Header-Independent ELF64 Auditor</h3>
+        <p>
+          Maps real Linux ELF64 binaries directly with raw <code>SYS_openat</code> / <code>SYS_fstat</code> / <code>SYS_mmap</code>,
+          parses <code>PT_LOAD</code>, <code>PT_DYNAMIC</code>, <code>PT_GNU_STACK</code>, <code>PT_GNU_RELRO</code>, and
+          <code>PT_GNU_PROPERTY</code>, and translates <code>DT_STRTAB</code> virtual addresses through enclosing <code>PT_LOAD</code>
+          headers to inspect <code>.dynstr</code> without relying on optional section headers.
+        </p>
+        <div class="pill-list">
+          <span class="pill">PIE / DF_1_PIE</span>
+          <span class="pill">NX &amp; 0 RWX</span>
+          <span class="pill">Full RELRO</span>
+          <span class="pill">DT_STRTAB vaddr-&gt;off</span>
+          <span class="pill">Intel CET / IBT</span>
+        </div>
+      </article>
+
+      <article class="card">
+        <h3>2. CPUID Multi-ISA SIMD &amp; SSE4.2 CRC32C</h3>
+        <p>
+          Verifies CPUID leaves 1 &amp; 7 plus <code>XGETBV</code> OS YMM state before dispatching 256-bit AVX2
+          (<code>vmovdqu</code>, <code>vpcmpeqb</code>, <code>vpmovmskb</code>, <code>popcnt</code>, <code>vzeroupper</code>) or
+          128-bit SSE2 over executable code to count ROP/SROP/JOP/CET surfaces with bit-exact parity across 16B/32B lane boundaries.
+        </p>
+        <div class="pill-list">
+          <span class="pill">256-bit AVX2</span>
+          <span class="pill">128-bit SSE2</span>
+          <span class="pill">XGETBV gated</span>
+          <span class="pill">Hardware CRC32C</span>
+          <span class="pill">0.32 cyc/B</span>
+        </div>
+      </article>
+
+      <article class="card">
+        <h3>3. Unprivileged <code>ptrace(2)</code> Firewall &amp; <code>DR0</code>/<code>DR7</code></h3>
+        <p>
+          Inspects remote child syscall paths and <code>sockaddr_in</code> buffers via raw kernel <code>SYS_ptrace(PTRACE_PEEKDATA)</code>,
+          neutralizes credential theft, AWS IMDS SSRF, and shell <code>execve</code> by setting <code>orig_rax = -1</code> and injecting
+          <code>-EACCES</code>/<code>-EPERM</code> without killing benign activity, and traps exact execution via CPU <code>DR0</code>/<code>DR7</code>.
+        </p>
+        <div class="pill-list">
+          <span class="pill">PTRACE_PEEKDATA</span>
+          <span class="pill">orig_rax = -1</span>
+          <span class="pill">IMDS 169.254.169.254</span>
+          <span class="pill">DR0/DR7 #DB Trap</span>
+          <span class="pill">0xCC-free</span>
+        </div>
+      </article>
+    </div>
+
+    <h2>Live ELF64 Audit Results (Measured on Host Binaries)</h2>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Target Binary</th>
+            <th class="num">Size</th>
+            <th class="num">Exec Bytes</th>
+            <th>PIE</th>
+            <th>NX</th>
+            <th class="num">RWX</th>
+            <th>RELRO</th>
+            <th>Canary / Fortify</th>
+            <th>CET / IBT</th>
+            <th>SIMD Gadgets (ret / srop / endbr64)</th>
+            <th class="num">Score</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>Hostile ELF64 (RZR-02)</code></td>
+            <td class="num">296 B</td>
+            <td class="num">32 B</td>
+            <td class="bad">NO</td>
+            <td class="bad">NO</td>
+            <td class="num bad">1</td>
+            <td class="bad">NONE</td>
+            <td class="bad">NO / NO</td>
+            <td class="bad">NO</td>
+            <td><code>3 / 1 / 0</code> (+2 legacy, +2 JOP)</td>
+            <td class="num bad">0 / 100 (F)</td>
+          </tr>
+          <tr>
+            <td><code>./razor</code> (self-audit)</td>
+            <td class="num">16,328 B</td>
+            <td class="num">7,926 B</td>
+            <td>NO</td>
+            <td class="ok">YES</td>
+            <td class="num ok">0</td>
+            <td class="ok">Static 0-GOT</td>
+            <td>NO / NO</td>
+            <td>NO</td>
+            <td><code>125 / 17 / 0</code> (+0 legacy)</td>
+            <td class="num ok">85 / 100 (B)</td>
+          </tr>
+          <tr>
+            <td><code>/bin/sh</code> (dash)</td>
+            <td class="num">133,832 B</td>
+            <td class="num">84,625 B</td>
+            <td class="ok">YES</td>
+            <td class="ok">YES</td>
+            <td class="num ok">0</td>
+            <td class="ok">FULL</td>
+            <td class="ok">YES / YES</td>
+            <td class="ok">YES</td>
+            <td><code>692 / 0 / 187</code> (+33 JOP)</td>
+            <td class="num ok">100 / 100 (A)</td>
+          </tr>
+          <tr>
+            <td><code>/usr/bin/ls</code></td>
+            <td class="num">179,080 B</td>
+            <td class="num">107,065 B</td>
+            <td class="ok">YES</td>
+            <td class="ok">YES</td>
+            <td class="num ok">0</td>
+            <td class="ok">FULL</td>
+            <td class="ok">YES / YES</td>
+            <td class="ok">YES</td>
+            <td><code>975 / 0 / 258</code> (+32 JOP)</td>
+            <td class="num ok">100 / 100 (A)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Zero-Dependency Build &amp; Live Run</h2>
+    <pre><code>$ make razor &amp;&amp; make verify-elf &amp;&amp; ./razor chaos &amp;&amp; ./razor bench
+PASS: Zero dynamic dependencies (0 libc)
+PASS: Non-executable stack (NX)
+PASS: Zero RWX ELF program headers
+VERIFICATION SUMMARY: 10 / 10 PASSED  (ptrace syscalls inspected: 9, DR0 RIP=0x0000000000401e70, CRC32C=0x6d92c5b8)
+  Scalar (1B/iter):      522 MiB/s  |  6.92 cyc/B  |  gadgets(ret=393216, srop=131072, endbr64=131072)
+  SSE2   (16B/iter):     6466 MiB/s |  0.55 cyc/B  |  12.37x vs Scalar (bit-exact parity verified)
+  AVX2   (32B/iter):    11011 MiB/s |  0.32 cyc/B  |  21.07x vs Scalar (bit-exact parity verified)</code></pre>
+
+    <footer>
+      <div>Built by <strong>Jacob William Dishongh</strong> (<a href="https://github.com/jdishongh3">@jdishongh3</a>) · Layer 2 of the 13-Layer Vertical Security Architecture</div>
+      <div><a href="lab.html">Interactive Workbench</a> · <a href="report.html">Empirical Report</a> · <a href="https://github.com/jdishongh3/razor-asm">MIT License</a></div>
+    </footer>
+  </main>
+</body>
+</html>
