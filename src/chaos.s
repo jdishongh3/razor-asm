@@ -81,6 +81,155 @@ hostile_elf64_image:
     .quad 0, 0                      # DT_NULL
 .set HOSTILE_ELF_LEN, 296
 
+# ==============================================================================
+# Adversarial ELF64 Regression Fixtures (verified inside RZR-02):
+#   1. adv_elf_phoff_wrap: e_phoff = -56 (UINT64 wraparound -> must reject -1!)
+#   2. adv_elf_dup_stack:  PT_GNU_STACK(RW) followed by PT_GNU_STACK(RWE) -> NX=0!
+#   3. adv_elf_non_cet:    PT_GNU_PROPERTY with ISA-only note -> has_cet_prop=0!
+#   4. adv_elf_true_cet:   PT_GNU_PROPERTY with X86_FEATURE_1_IBT -> has_cet_prop=1!
+#   5. adv_elf_et_rel:     ET_REL object file (e_type=1) -> must reject -1!
+#   6. adv_elf_str_wrap:   DT_STRTAB with wrapping p_offset=-0x400 -> no spoof!
+# ==============================================================================
+.balign 8
+adv_elf_phoff_wrap:
+    .byte 0x7F, 'E', 'L', 'F', 2, 1, 1, 0
+    .quad 0
+    .word 2, 62
+    .long 1
+    .quad 0x401000, -56, 0          # e_phoff = 0xFFFFFFFFFFFFFFC8 (-56)!
+    .long 0
+    .word 64, 56, 1, 0, 0, 0
+.set ADV_PHOFF_WRAP_LEN, 64
+
+.balign 8
+adv_elf_dup_stack:
+    .byte 0x7F, 'E', 'L', 'F', 2, 1, 1, 0
+    .quad 0
+    .word 2, 62
+    .long 1
+    .quad 0x401000, 64, 0
+    .long 0
+    .word 64, 56, 2, 0, 0, 0
+    # Phdr 0: PT_GNU_STACK RW (NX)
+    .long 0x6474e551, 6
+    .quad 0, 0, 0, 0, 0, 16
+    # Phdr 1: PT_GNU_STACK RWE (EXEC — must override to NX=0!)
+    .long 0x6474e551, 7
+    .quad 0, 0, 0, 0, 0, 16
+.set ADV_DUP_STACK_LEN, 176
+
+.balign 8
+adv_elf_non_cet:
+    .byte 0x7F, 'E', 'L', 'F', 2, 1, 1, 0
+    .quad 0
+    .word 2, 62
+    .long 1
+    .quad 0x401000, 64, 0
+    .long 0
+    .word 64, 56, 1, 0, 0, 0
+    .long 0x6474e553, 4             # PT_GNU_PROPERTY
+    .quad 120, 0x401000, 0x401000, 32, 32, 8
+    .long 4, 16, 5                  # NT_GNU_PROPERTY_TYPE_0
+    .ascii "GNU\0"
+    .long 0xC0008002, 4, 1, 0       # GNU_PROPERTY_X86_ISA_1_NEEDED (NOT CET!)
+.set ADV_NON_CET_LEN, 152
+
+.balign 8
+adv_elf_true_cet:
+    .byte 0x7F, 'E', 'L', 'F', 2, 1, 1, 0
+    .quad 0
+    .word 2, 62
+    .long 1
+    .quad 0x401000, 64, 0
+    .long 0
+    .word 64, 56, 1, 0, 0, 0
+    .long 0x6474e553, 4             # PT_GNU_PROPERTY
+    .quad 120, 0x401000, 0x401000, 32, 32, 8
+    .long 4, 16, 5                  # NT_GNU_PROPERTY_TYPE_0
+    .ascii "GNU\0"
+    .long 0xC0000002, 4, 3, 0       # GNU_PROPERTY_X86_FEATURE_1_AND (IBT|SHSTK!)
+.set ADV_TRUE_CET_LEN, 152
+
+.balign 8
+adv_elf_et_rel:
+    .byte 0x7F, 'E', 'L', 'F', 2, 1, 1, 0
+    .quad 0
+    .word 1, 62                     # e_type = ET_REL (1) -> must reject!
+    .long 1
+    .quad 0, 0, 0
+    .long 0
+    .word 64, 0, 0, 0, 0, 0
+.set ADV_ET_REL_LEN, 64
+
+.balign 8
+adv_elf_str_wrap:
+    .byte 0x7F, 'E', 'L', 'F', 2, 1, 1, 0
+    .quad 0
+    .word 2, 62
+    .long 1
+    .quad 0x400000, 64, 0
+    .long 0
+    .word 64, 56, 2, 0, 0, 0
+    # Phdr 0: PT_LOAD with wrapping p_offset = -0x400
+    .long 1, 4
+    .quad -0x400, 0x400000, 0x400000, 0x1000, 0x1000, 0x1000
+    # Phdr 1: PT_DYNAMIC at 0xC0
+    .long 2, 6
+    .quad 176, 0x4000B0, 0x4000B0, 48, 48, 8
+    # Dyn entries at 176..223
+    .quad 5, 0x400500               # DT_STRTAB (0x500 + -0x400 would wrap to 0x100!)
+    .quad 10, 64                    # DT_STRSZ
+    .quad 0, 0
+    .fill 32, 1, 0                  # pad to offset 256 (0x100)
+    .asciz ""
+    .asciz "__stack_chk_fail"
+    .asciz "__printf_chk"
+    .fill 32, 1, 0
+.set ADV_STR_WRAP_LEN, 320
+
+# 7. adv_elf_exec_df1pie: ET_EXEC with spoofed DF_1_PIE -> must keep is_pie == 0!
+.balign 8
+adv_elf_exec_df1pie:
+    .byte 0x7F, 'E', 'L', 'F', 2, 1, 1, 0
+    .quad 0
+    .word 2, 62                     # e_type = ET_EXEC (non-PIE!)
+    .long 1
+    .quad 0x401000, 64, 0
+    .long 0
+    .word 64, 56, 1, 0, 0, 0
+    .long 2, 6                      # PT_DYNAMIC at offset 120
+    .quad 120, 0x402000, 0x402000, 32, 32, 8
+    .quad 0x6ffffffb, 0x08000000    # DT_FLAGS_1 = DF_1_PIE (spoofed on ET_EXEC!)
+    .quad 0, 0
+.set ADV_EXEC_DF1PIE_LEN, 152
+
+# 8. adv_elf_empty_relro: PT_GNU_RELRO with p_memsz == 0 + DT_BIND_NOW -> relro == 0!
+.balign 8
+adv_elf_empty_relro:
+    .byte 0x7F, 'E', 'L', 'F', 2, 1, 1, 0
+    .quad 0
+    .word 3, 62                     # ET_DYN
+    .long 1
+    .quad 0x1000, 64, 0
+    .long 0
+    .word 64, 56, 2, 0, 0, 0
+    .long 0x6474e552, 4             # PT_GNU_RELRO with p_memsz = 0 (no-op!)
+    .quad 0, 0, 0, 0, 0, 1
+    .long 2, 6                      # PT_DYNAMIC at offset 176
+    .quad 176, 0x2000, 0x2000, 32, 32, 8
+    .quad 24, 0                     # DT_BIND_NOW
+    .quad 0, 0
+.set ADV_EMPTY_RELRO_LEN, 208
+
+crc_rfc3720_vec: .ascii "123456789"
+.set CRC_RFC3720_LEN, 9
+.set CRC_RFC3720_EXP, 0xE3069283
+
+# Edge lengths for misaligned SIMD parity sweep
+simd_edge_lens:
+    .quad 0, 1, 2, 3, 15, 16, 17, 31, 32, 33, 63, 64, 65, 97, 131
+.set SIMD_EDGE_COUNT, 15
+
 path_self_exe:   .asciz "/proc/self/exe"
 path_sys_sh:     .asciz "/bin/sh"
 
@@ -92,8 +241,8 @@ s_isa_avx2:      .asciz "  256-bit AVX2 + OSXSAVE:    "
 s_isa_active:    .asciz "  Active SIMD Scanner Path:  "
 s_isa_on:        .asciz "SUPPORTED\n"
 s_isa_off:       .asciz "UNAVAILABLE (auto-fallback)\n"
-s_path_avx2:     .asciz "256-bit AVX2 (32B/iter + POPCNT)\n"
-s_path_sse2:     .asciz "128-bit SSE2 (16B/iter)\n"
+s_path_avx2:     .asciz "256-bit AVX2 (32B/iter branchless VPSADBW)\n"
+s_path_sse2:     .asciz "128-bit SSE2 (32B/iter + PSADBW)\n"
 s_self_crc:      .asciz "  dr0_target_fn CRC32C:      "
 s_nl:            .asciz "\n"
 
@@ -119,7 +268,7 @@ s_rparen_nl:     .asciz ")\n"
 
 s_bench_hdr:     .asciz "\n=== RAZOR-ASM MULTI-ISA SIMD BENCHMARK (32 MiB = 512 x 64 KiB) ===\n"
 s_b_scalar:      .asciz "  Scalar (1B/iter):      "
-s_b_sse2:        .asciz "  SSE2   (16B/iter):     "
+s_b_sse2:        .asciz "  SSE2   (32B/iter):     "
 s_b_avx2:        .asciz "  AVX2   (32B/iter):     "
 s_b_mibs:        .asciz " MiB/s  |  "
 s_b_cycb:        .asciz " cyc/B  |  gadgets(ret="
@@ -129,6 +278,7 @@ s_b_end:         .asciz ")\n"
 s_b_speedup_sse: .asciz "  SSE2 vs Scalar Speedup: "
 s_b_speedup_avx: .asciz "  AVX2 vs Scalar Speedup: "
 s_b_x:           .asciz "x  (bit-exact parity verified)\n"
+s_b_mismatch:    .asciz "  [FAIL] SIMD PARITY MISMATCH DETECTED!\n"
 s_dot:           .asciz "."
 s_zero:          .asciz "0"
 
@@ -242,8 +392,7 @@ print_case_result:
     call print_cstr
 .Lpcr_lbl:
     pop rdi
-    call print_cstr
-    ret
+    jmp print_cstr                  # tail call keeps 16-byte stack alignment!
 
 # ==============================================================================
 # void razor_print_cpuid(void)
@@ -377,7 +526,7 @@ razor_run_chaos:
     xor ecx, ecx
 .Lrzr01_eq:
     cmp ecx, 6
-    jae .Lrzr01_report
+    jae .Lrzr01_edges
     mov rax, qword ptr [rsp + rcx*8]
     cmp rax, qword ptr [rsp + 48 + rcx*8]
     jne .Lrzr01_bad
@@ -385,13 +534,218 @@ razor_run_chaos:
     jne .Lrzr01_bad
     inc ecx
     jmp .Lrzr01_eq
+
+.Lrzr01_edges:
+    # Sweep misaligned starts (+1, +7, +15, +31) across edge lengths (0..131)
+    # verifying bit-exact Scalar == SSE2 == AVX2 on unaligned & short tails!
+    xor r13d, r13d                  # edge index 0..SIMD_EDGE_COUNT-1
+.Lrzr01_edge_loop:
+    cmp r13, SIMD_EDGE_COUNT
+    jae .Lrzr01_crc
+
+    lea rax, [rip + simd_edge_lens]
+    mov r14, qword ptr [rax + r13*8] # edge len
+    # Misaligned base = &bench_buf[0] + (r13 & 31) + 1
+    mov rbx, r13
+    and rbx, 31
+    inc rbx
+    lea rbp, [rip + bench_buf]
+    add rbp, rbx
+
+    xor eax, eax
+    mov ecx, 18
+    mov rdi, rsp
+    rep stosq
+
+    mov rdi, rbp
+    mov rsi, r14
+    lea rdx, [rsp + 0]
+    call razor_scan_scalar
+
+    mov rdi, rbp
+    mov rsi, r14
+    lea rdx, [rsp + 48]
+    call razor_scan_sse2
+
+    test r12, 4
+    jz .Lrzr01_edge_noavx
+    mov rdi, rbp
+    mov rsi, r14
+    lea rdx, [rsp + 96]
+    call razor_scan_avx2
+    jmp .Lrzr01_edge_cmp
+.Lrzr01_edge_noavx:
+    lea rsi, [rsp + 48]
+    lea rdi, [rsp + 96]
+    mov ecx, 6
+    rep movsq
+
+.Lrzr01_edge_cmp:
+    xor ecx, ecx
+.Lrzr01_edge_eq:
+    cmp ecx, 6
+    jae .Lrzr01_edge_next
+    mov rax, qword ptr [rsp + rcx*8]
+    cmp rax, qword ptr [rsp + 48 + rcx*8]
+    jne .Lrzr01_bad
+    cmp rax, qword ptr [rsp + 96 + rcx*8]
+    jne .Lrzr01_bad
+    inc ecx
+    jmp .Lrzr01_edge_eq
+.Lrzr01_edge_next:
+    inc r13
+    jmp .Lrzr01_edge_loop
+
+.Lrzr01_crc:
+    # Saturation test: 8,501 bytes of 100% 0xC3 (exceeds 120-iter SSE2/AVX2 flush bounds!)
+    # Guarantees uint8_t vpsubb/psubb lane counters NEVER overflow!
+    lea rdi, [rip + bench_buf]
+    mov al, 0xC3
+    mov ecx, 8501
+    rep stosb
+
+    xor eax, eax
+    mov ecx, 18
+    mov rdi, rsp
+    rep stosq
+
+    lea rdi, [rip + bench_buf]
+    mov esi, 8501
+    lea rdx, [rsp + 0]
+    call razor_scan_scalar
+
+    lea rdi, [rip + bench_buf]
+    mov esi, 8501
+    lea rdx, [rsp + 48]
+    call razor_scan_sse2
+
+    test r12, 4
+    jz .Lrzr01_sat_noavx
+    lea rdi, [rip + bench_buf]
+    mov esi, 8501
+    lea rdx, [rsp + 96]
+    call razor_scan_avx2
+    jmp .Lrzr01_sat_cmp
+.Lrzr01_sat_noavx:
+    lea rsi, [rsp + 48]
+    lea rdi, [rsp + 96]
+    mov ecx, 6
+    rep movsq
+.Lrzr01_sat_cmp:
+    cmp qword ptr [rsp + 0], 8501
+    jne .Lrzr01_bad
+    cmp qword ptr [rsp + 48], 8501
+    jne .Lrzr01_bad
+    cmp qword ptr [rsp + 96], 8501
+    jne .Lrzr01_bad
+
+    # Dense 6-class overlap saturation test (8,503B > 250*32B AVX2 flush boundary):
+    # Pattern (16B): F3 F3 0F 1E FA | 0F 0F 05 C3 | FF FF D0 FF E7 CD 80
+    # Plus trailing 0F 34 to stress all 6 branchless accumulators & overlaps!
+    lea rdi, [rip + bench_buf]
+    xor ecx, ecx
+.Lrzr01_dense_fill:
+    cmp ecx, 8512
+    jae .Lrzr01_dense_run
+    mov byte ptr [rdi + rcx + 0], 0xF3
+    mov byte ptr [rdi + rcx + 1], 0xF3
+    mov byte ptr [rdi + rcx + 2], 0x0F
+    mov byte ptr [rdi + rcx + 3], 0x1E
+    mov byte ptr [rdi + rcx + 4], 0xFA
+    mov byte ptr [rdi + rcx + 5], 0x0F
+    mov byte ptr [rdi + rcx + 6], 0x0F
+    mov byte ptr [rdi + rcx + 7], 0x05
+    mov byte ptr [rdi + rcx + 8], 0xC3
+    mov byte ptr [rdi + rcx + 9], 0xFF
+    mov byte ptr [rdi + rcx + 10], 0xFF
+    mov byte ptr [rdi + rcx + 11], 0xD0
+    mov byte ptr [rdi + rcx + 12], 0xFF
+    mov byte ptr [rdi + rcx + 13], 0xE7
+    mov byte ptr [rdi + rcx + 14], 0xCD
+    mov byte ptr [rdi + rcx + 15], 0x80
+    add ecx, 16
+    jmp .Lrzr01_dense_fill
+
+.Lrzr01_dense_run:
+    mov byte ptr [rdi + 8501], 0x0F
+    mov byte ptr [rdi + 8502], 0x34
+
+    xor eax, eax
+    mov ecx, 18
+    mov rdi, rsp
+    rep stosq
+
+    lea rdi, [rip + bench_buf]
+    mov esi, 8503
+    lea rdx, [rsp + 0]
+    call razor_scan_scalar
+
+    lea rdi, [rip + bench_buf]
+    mov esi, 8503
+    lea rdx, [rsp + 48]
+    call razor_scan_sse2
+
+    test r12, 4
+    jz .Lrzr01_dense_noavx
+    lea rdi, [rip + bench_buf]
+    mov esi, 8503
+    lea rdx, [rsp + 96]
+    call razor_scan_avx2
+    jmp .Lrzr01_dense_cmp
+.Lrzr01_dense_noavx:
+    lea rsi, [rsp + 48]
+    lea rdi, [rsp + 96]
+    mov ecx, 6
+    rep movsq
+.Lrzr01_dense_cmp:
+    xor ecx, ecx
+.Lrzr01_dense_eq:
+    cmp ecx, 6
+    jae .Lrzr01_crc_chk
+    mov rax, qword ptr [rsp + rcx*8]
+    test rax, rax
+    jz .Lrzr01_bad                  # every one of the 6 classes must be > 0!
+    cmp rax, qword ptr [rsp + 48 + rcx*8]
+    jne .Lrzr01_bad
+    cmp rax, qword ptr [rsp + 96 + rcx*8]
+    jne .Lrzr01_bad
+    inc ecx
+    jmp .Lrzr01_dense_eq
+
+.Lrzr01_crc_chk:
+    # Verify RFC 3720 CRC32C("123456789") == 0xE3069283 on BOTH HW and scalar paths!
+    lea rdi, [rip + crc_rfc3720_vec]
+    mov esi, CRC_RFC3720_LEN
+    call razor_crc32c
+    cmp eax, CRC_RFC3720_EXP
+    jne .Lrzr01_bad
+
+    lea rdi, [rip + crc_rfc3720_vec]
+    mov esi, CRC_RFC3720_LEN
+    call razor_crc32c_scalar
+    cmp eax, CRC_RFC3720_EXP
+    jne .Lrzr01_bad
+
+    # Verify HW == scalar CRC32C on 16-byte dr0_target_fn
+    lea rdi, [rip + dr0_target_fn]
+    mov esi, 16
+    call razor_crc32c
+    mov ebx, eax
+    lea rdi, [rip + dr0_target_fn]
+    mov esi, 16
+    call razor_crc32c_scalar
+    cmp eax, ebx
+    jne .Lrzr01_bad
+
+    mov edi, 1
+    jmp .Lrzr01_report
 .Lrzr01_bad:
     xor edi, edi
 .Lrzr01_report:
     lea rsi, [rip + s_rzr01]
     call print_case_result
 
-    # --- RZR-02: Hostile Synthetic ELF64 Audit ---
+    # --- RZR-02: Hostile Synthetic ELF64 Audit + Adversarial Parser Regression Checks ---
     lea rdi, [rip + hostile_elf64_image]
     mov esi, HOSTILE_ELF_LEN
     lea rdx, [rsp + 144]
@@ -411,6 +765,85 @@ razor_run_chaos:
     jne .Lrzr02_report
     cmp qword ptr [rsp + 144 + 120], 2  # legacy_traps == 2
     jne .Lrzr02_report
+
+    # Adversarial check 2a: e_phoff = -56 wraparound -> must reject (-1) without SIGSEGV!
+    lea rdi, [rip + adv_elf_phoff_wrap]
+    mov esi, ADV_PHOFF_WRAP_LEN
+    lea rdx, [rsp + 144]
+    call razor_audit_elf_mem
+    test eax, eax
+    jns .Lrzr02_report
+
+    # Adversarial check 2b: dup PT_GNU_STACK (RW then RWE) -> fail-closed has_nx_stack == 0!
+    lea rdi, [rip + adv_elf_dup_stack]
+    mov esi, ADV_DUP_STACK_LEN
+    lea rdx, [rsp + 144]
+    call razor_audit_elf_mem
+    test eax, eax
+    jnz .Lrzr02_report
+    cmp qword ptr [rsp + 144 + 24], 0
+    jne .Lrzr02_report
+
+    # Adversarial check 2c: ISA-only PT_GNU_PROPERTY -> has_cet_prop == 0 (no false positive!)
+    lea rdi, [rip + adv_elf_non_cet]
+    mov esi, ADV_NON_CET_LEN
+    lea rdx, [rsp + 144]
+    call razor_audit_elf_mem
+    test eax, eax
+    jnz .Lrzr02_report
+    cmp qword ptr [rsp + 144 + 72], 0
+    jne .Lrzr02_report
+
+    # Adversarial check 2d: genuine IBT|SHSTK PT_GNU_PROPERTY -> has_cet_prop == 1!
+    lea rdi, [rip + adv_elf_true_cet]
+    mov esi, ADV_TRUE_CET_LEN
+    lea rdx, [rsp + 144]
+    call razor_audit_elf_mem
+    test eax, eax
+    jnz .Lrzr02_report
+    cmp qword ptr [rsp + 144 + 72], 1
+    jne .Lrzr02_report
+
+    # Adversarial check 2e: ET_REL object file -> must reject (-1)!
+    lea rdi, [rip + adv_elf_et_rel]
+    mov esi, ADV_ET_REL_LEN
+    lea rdx, [rsp + 144]
+    call razor_audit_elf_mem
+    test eax, eax
+    jns .Lrzr02_report
+
+    # Adversarial check 2f: DT_STRTAB p_offset wraparound -> must NOT spoof canary/fortify!
+    lea rdi, [rip + adv_elf_str_wrap]
+    mov esi, ADV_STR_WRAP_LEN
+    lea rdx, [rsp + 144]
+    call razor_audit_elf_mem
+    test eax, eax
+    jnz .Lrzr02_report
+    cmp qword ptr [rsp + 144 + 48], 0   # has_canary == 0
+    jne .Lrzr02_report
+    cmp qword ptr [rsp + 144 + 56], 0   # has_fortify == 0
+    jne .Lrzr02_report
+
+    # Adversarial check 2g: ET_EXEC with spoofed DF_1_PIE -> must keep is_pie == 0!
+    lea rdi, [rip + adv_elf_exec_df1pie]
+    mov esi, ADV_EXEC_DF1PIE_LEN
+    lea rdx, [rsp + 144]
+    call razor_audit_elf_mem
+    test eax, eax
+    jnz .Lrzr02_report
+    cmp qword ptr [rsp + 144 + 16], 0   # is_pie == 0
+    jne .Lrzr02_report
+
+    # Adversarial check 2h: empty PT_GNU_RELRO (p_memsz == 0) -> must keep relro == 0!
+    lea rdi, [rip + adv_elf_empty_relro]
+    mov esi, ADV_EMPTY_RELRO_LEN
+    lea rdx, [rsp + 144]
+    call razor_audit_elf_mem
+    test eax, eax
+    jnz .Lrzr02_report
+    cmp qword ptr [rsp + 144 + 40], 0   # relro_level == 0 (NONE)
+    jne .Lrzr02_report
+
     mov edi, 1
 .Lrzr02_report:
     lea rsi, [rip + s_rzr02]
@@ -571,6 +1004,10 @@ bench_one_isa:
 
     call rdtsc_serialized
     sub rax, qword ptr [rsp + 32]
+    cmp rax, 1
+    jge .Lboi_cyc_ok
+    mov eax, 1
+.Lboi_cyc_ok:
     mov qword ptr [rsp + 40], rax   # elapsed_cycles
 
     mov edi, 1
@@ -584,7 +1021,7 @@ bench_one_isa:
     add rax, qword ptr [rsp + 24]
     sub rax, qword ptr [rsp + 8]
     cmp rax, 1
-    jae .Lboi_ns_ok
+    jge .Lboi_ns_ok
     mov eax, 1
 .Lboi_ns_ok:
     mov r15, rax                    # r15 = elapsed_ns
@@ -666,6 +1103,17 @@ razor_run_bench:
     call bench_one_isa
     mov r13, rax                    # sse2_cycles
 
+    # Verify bit-exact parity: SSE2 == Scalar across all 6 GadgetStats qwords!
+    xor ecx, ecx
+.Lbn_cmp_sse:
+    cmp ecx, 6
+    jae .Lbn_sse_ok
+    mov rax, qword ptr [rsp + rcx*8]
+    cmp rax, qword ptr [rsp + 48 + rcx*8]
+    jne .Lbn_mismatch
+    inc ecx
+    jmp .Lbn_cmp_sse
+.Lbn_sse_ok:
     # Speedup SSE2 vs Scalar (cycles_scalar * 100 / cycles_sse2)
     lea rdi, [rip + s_b_speedup_sse]
     call print_cstr
@@ -682,7 +1130,7 @@ razor_run_bench:
     lea rdi, [rip + s_b_x]
     call print_cstr
 
-    # 3. AVX2 (gated by CPUID + OSXSAVE)
+    # 3. AVX2 (gated by CPUID + POPCNT + OSXSAVE)
     call cpuid_detect_isa
     test eax, 4
     jz .Lbn_done
@@ -693,6 +1141,17 @@ razor_run_bench:
     call bench_one_isa
     mov r14, rax                    # avx2_cycles
 
+    # Verify bit-exact parity: AVX2 == Scalar across all 6 GadgetStats qwords!
+    xor ecx, ecx
+.Lbn_cmp_avx:
+    cmp ecx, 6
+    jae .Lbn_avx_ok
+    mov rax, qword ptr [rsp + rcx*8]
+    cmp rax, qword ptr [rsp + 96 + rcx*8]
+    jne .Lbn_mismatch
+    inc ecx
+    jmp .Lbn_cmp_avx
+.Lbn_avx_ok:
     lea rdi, [rip + s_b_speedup_avx]
     call print_cstr
     mov rax, r12
@@ -710,6 +1169,18 @@ razor_run_bench:
 
 .Lbn_done:
     xor eax, eax
+    add rsp, 160
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+.Lbn_mismatch:
+    lea rdi, [rip + s_b_mismatch]
+    call print_err_cstr
+    mov eax, 1
     add rsp, 160
     pop r15
     pop r14

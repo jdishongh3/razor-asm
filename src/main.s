@@ -35,6 +35,7 @@ msg_usage:
 
 msg_audit_err:   .asciz "ERROR: Failed to open or parse valid x86-64 ELF64 binary.\n"
 msg_missing_arg: .asciz "ERROR: 'audit' requires a path argument. Example: ./razor audit /bin/sh\n"
+msg_unknown_cmd: .asciz "ERROR: Unknown command. Run './razor help' for usage.\n"
 
 .section .text
 
@@ -109,6 +110,12 @@ _start:
     test eax, eax
     jnz .Lshow_help
 
+    # Unrecognized subcommand -> fail closed with exit code 2!
+    lea rdi, [rip + msg_unknown_cmd]
+    call print_err_cstr
+    mov edi, 2
+    call sys_exit_group
+
 .Lshow_help:
     lea rdi, [rip + msg_usage]
     call print_cstr
@@ -119,7 +126,7 @@ _start:
     cmp r12, 3
     jae .Ldo_audit_path
     lea rdi, [rip + msg_missing_arg]
-    call print_cstr
+    call print_err_cstr
     mov edi, 2
     call sys_exit_group
 
@@ -139,7 +146,7 @@ _start:
 
 .Ldo_audit_fail:
     lea rdi, [rip + msg_audit_err]
-    call print_cstr
+    call print_err_cstr
     mov edi, 1
     call sys_exit_group
 

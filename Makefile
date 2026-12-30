@@ -31,6 +31,8 @@ razor: $(OBJS)
 
 test: razor
 	./razor selftest
+	./razor help >/dev/null
+	@./razor __unknown_cmd__ >/dev/null 2>&1; test $$? -eq 2 && echo "PASS: Fail-closed CLI exit code 2 on unknown command"
 
 chaos: razor
 	./razor chaos

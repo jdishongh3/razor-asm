@@ -8,6 +8,13 @@
 hex_digits:
     .ascii "0123456789abcdef"
 
+.section .bss
+isa_cache_valid:
+    .byte 0
+.balign 8
+isa_cache_val:
+    .quad 0
+
 .section .text
 
 .global sys_read
@@ -19,6 +26,12 @@ sys_read:
 .global sys_write
 sys_write:
     mov eax, 1                  # SYS_write (1)
+    syscall
+    ret
+
+.global sys_open
+sys_open:
+    mov eax, 2                  # SYS_open (2)
     syscall
     ret
 
@@ -123,6 +136,27 @@ sys_openat:
     syscall
     ret
 
+.global sys_readlinkat
+sys_readlinkat:
+    mov eax, 267                # SYS_readlinkat (267)
+    mov r10, rcx
+    syscall
+    ret
+
+.global sys_execveat
+sys_execveat:
+    mov eax, 322                # SYS_execveat (322)
+    mov r10, rcx
+    syscall
+    ret
+
+.global sys_openat2
+sys_openat2:
+    mov eax, 437                # SYS_openat2 (437)
+    mov r10, rcx
+    syscall
+    ret
+
 # uint64_t rdtsc_serialized(void)
 .global rdtsc_serialized
 rdtsc_serialized:
@@ -138,8 +172,15 @@ rdtsc_serialized:
 #   bit 0 (0x01): SSE2
 #   bit 1 (0x02): SSE4.2 (includes hardware CRC32C + POPCNT)
 #   bit 2 (0x04): AVX2 (verified BOTH CPUID leaf 7 EBX.5 AND OS XGETBV YMM state!)
+# Result is cached in .bss after first detection to avoid repeated serializing CPUID traps.
 .global cpuid_detect_isa
 cpuid_detect_isa:
+    cmp byte ptr [rip + isa_cache_valid], 0
+    je .Lcpuid_probe
+    mov rax, qword ptr [rip + isa_cache_val]
+    ret
+
+.Lcpuid_probe:
     push rbx
     xor r8, r8                  # feature mask = 0
 
@@ -168,6 +209,7 @@ cpuid_detect_isa:
     cmp r9d, 7
     jb .Lcpuid_done
     # Require OSXSAVE (bit 27) + AVX (bit 28) before invoking XGETBV
+    # (razor_scan_avx2 is 100% branchless VPSADBW and does not require POPCNT)
     test r10d, (1 << 27)
     jz .Lcpuid_done
     test r10d, (1 << 28)
@@ -185,6 +227,8 @@ cpuid_detect_isa:
     jz .Lcpuid_done
     or r8, 4                    # AVX2 verified safe!
 .Lcpuid_done:
+    mov qword ptr [rip + isa_cache_val], r8
+    mov byte ptr [rip + isa_cache_valid], 1
     mov rax, r8
     pop rbx
     ret
@@ -295,6 +339,36 @@ mem_contains:
     xor eax, eax
     ret
 
+# void write_all(int fd /*rdi*/, const void *buf /*rsi*/, size_t len /*rdx*/)
+# Resilient write loop handling -EINTR (-4) and partial writes.
+.global write_all
+write_all:
+    push rbx
+    push r12
+    push r13
+    mov rbx, rdi                # fd
+    mov r12, rsi                # buf
+    mov r13, rdx                # rem
+.Lwa_loop:
+    test r13, r13
+    jz .Lwa_done
+    mov rdi, rbx
+    mov rsi, r12
+    mov rdx, r13
+    call sys_write
+    cmp rax, -4                 # -EINTR -> retry
+    je .Lwa_loop
+    test rax, rax
+    jle .Lwa_done               # error or 0 bytes written -> stop
+    add r12, rax
+    sub r13, rax
+    jmp .Lwa_loop
+.Lwa_done:
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
 # void print_cstr(const char *s)
 .global print_cstr
 print_cstr:
@@ -303,7 +377,17 @@ print_cstr:
     pop rsi
     mov rdx, rax
     mov edi, 1
-    jmp sys_write
+    jmp write_all
+
+# void print_err_cstr(const char *s)
+.global print_err_cstr
+print_err_cstr:
+    push rdi
+    call cstr_len
+    pop rsi
+    mov rdx, rax
+    mov edi, 2
+    jmp write_all
 
 # void print_u64(uint64_t val)
 .global print_u64
@@ -319,7 +403,7 @@ print_u64:
     mov rsi, r8
     mov edx, 1
     mov edi, 1
-    call sys_write
+    call write_all
     add rsp, 40
     ret
 .Lpu64_loop:
@@ -336,7 +420,7 @@ print_u64:
     mov rsi, r8
     mov rdx, rcx
     mov edi, 1
-    call sys_write
+    call write_all
     add rsp, 40
     ret
 
@@ -360,8 +444,46 @@ print_hex64:
     lea rsi, [rsp]
     mov edx, 18
     mov edi, 1
-    call sys_write
+    call write_all
     add rsp, 40
+    ret
+
+# char *fmt_u64_to_buf(uint64_t val /*rdi*/, char *dst /*rsi*/) -> returns ptr past last digit
+# Zero-libc unsigned decimal formatter (no NUL written; caller terminates or appends).
+.global fmt_u64_to_buf
+fmt_u64_to_buf:
+    mov rax, rdi
+    test rax, rax
+    jnz .Lfu_nonzero
+    mov byte ptr [rsi], '0'
+    lea rax, [rsi + 1]
+    ret
+.Lfu_nonzero:
+    mov r8, rsi                 # start ptr
+    mov r9, 10
+.Lfu_div:
+    test rax, rax
+    jz .Lfu_rev_init
+    xor edx, edx
+    div r9
+    add dl, '0'
+    mov byte ptr [rsi], dl
+    inc rsi
+    jmp .Lfu_div
+.Lfu_rev_init:
+    mov rax, rsi                # save end ptr to return
+    lea rcx, [rsi - 1]          # right ptr
+.Lfu_rev:
+    cmp r8, rcx
+    jae .Lfu_done
+    mov dl, byte ptr [r8]
+    mov r9b, byte ptr [rcx]
+    mov byte ptr [r8], r9b
+    mov byte ptr [rcx], dl
+    inc r8
+    dec rcx
+    jmp .Lfu_rev
+.Lfu_done:
     ret
 
 # void print_hex32(uint32_t val)
@@ -384,7 +506,7 @@ print_hex32:
     lea rsi, [rsp]
     mov edx, 10
     mov edi, 1
-    call sys_write
+    call write_all
     add rsp, 24
     ret
 
